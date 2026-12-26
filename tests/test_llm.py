@@ -1,3 +1,5 @@
+import pytest
+
 from silentcatch.analyzer import Finding
 from silentcatch.llm import build_prompt, redact_secrets
 
@@ -22,3 +24,25 @@ def test_prompt_contains_only_finding_metadata():
 
 def test_redact_secrets_masks_assignments():
     assert redact_secrets("token=abc123 password: hunter2") == "[REDACTED] [REDACTED]"
+
+
+def test_explain_finding_wraps_network_errors(monkeypatch):
+    from silentcatch import llm
+
+    finding = Finding(
+        file="sample.py",
+        line=1,
+        rule_id="except-no-log",
+        problem="An exception is not logged.",
+        severity="ERROR",
+        suggested_level="ERROR",
+        suggested_fix="Log the exception.",
+    )
+
+    def fail_request(*args, **kwargs):
+        raise OSError("offline")
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", fail_request)
+
+    with pytest.raises(RuntimeError, match="Check the API key and internet connection"):
+        llm.explain_finding(finding, api_key="test-key")

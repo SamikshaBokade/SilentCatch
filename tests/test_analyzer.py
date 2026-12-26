@@ -39,3 +39,49 @@ logger.error('token=%s', token)
         "duplicate-log-message",
         "secret-in-log",
     ]
+
+
+def test_math_log_is_not_treated_as_logging(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def calculate():
+    try:
+        math.log(2)
+    except Exception:
+        pass
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["except-no-log"]
+
+
+def test_bare_reraise_is_not_reported(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def load():
+    try:
+        risky()
+    except Exception:
+        raise
+""",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []
+
+
+def test_max_tokens_is_not_a_secret_but_password_subscript_is(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """logger.info("max_tokens=%s", max_tokens)
+logger.error("password=%s", data["password"])
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["secret-in-log"]
