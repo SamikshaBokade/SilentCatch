@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 from dataclasses import replace
 from pathlib import Path
 
@@ -18,9 +17,7 @@ def analyze_folder(
 
     for file_path in scan_python_files(root):
         display_file = (
-            file_path.relative_to(root).as_posix()
-            if relative_paths
-            else str(file_path)
+            file_path.relative_to(root).as_posix() if relative_paths else str(file_path)
         )
         try:
             findings.extend(
@@ -36,11 +33,15 @@ def analyze_folder(
                     problem=f"The file could not be parsed: {error}",
                     severity="ERROR",
                     suggested_level="ERROR",
-                    suggested_fix="Fix the Python syntax error before scanning the file.",
+                    suggested_fix=(
+                        "Fix the Python syntax error before scanning the file."
+                    ),
                 )
             )
 
-    return sorted(findings, key=lambda finding: (finding.file, finding.line, finding.rule_id))
+    return sorted(
+        findings, key=lambda finding: (finding.file, finding.line, finding.rule_id)
+    )
 
 
 def finding_to_dict(finding: Finding) -> dict[str, str | int]:

@@ -1,5 +1,4 @@
 import io
-from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -27,14 +26,18 @@ def test_extract_zip_rejects_oversized_upload(monkeypatch, tmp_path):
     monkeypatch.setattr(zip_utils, "MAX_ZIP_UPLOAD_SIZE", 10)
 
     with pytest.raises(ValueError, match="10 MB"):
-        zip_utils.extract_zip(UploadedFile(make_zip({"app.py": b"print('x')"})), tmp_path)
+        zip_utils.extract_zip(
+            UploadedFile(make_zip({"app.py": b"print('x')"})), tmp_path
+        )
 
 
 def test_extract_zip_rejects_oversized_extraction(monkeypatch, tmp_path):
     monkeypatch.setattr(zip_utils, "MAX_EXTRACTED_SIZE", 10)
 
     with pytest.raises(ValueError, match="50 MB"):
-        zip_utils.extract_zip(UploadedFile(make_zip({"app.py": b"12345678901"})), tmp_path)
+        zip_utils.extract_zip(
+            UploadedFile(make_zip({"app.py": b"12345678901"})), tmp_path
+        )
 
 
 def test_extract_zip_rejects_path_traversal(tmp_path):

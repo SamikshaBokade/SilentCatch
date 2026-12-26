@@ -12,7 +12,6 @@ from silentcatch.llm import explain_finding
 from silentcatch.report import analyze_folder, finding_to_dict
 from silentcatch.zip_utils import extract_zip
 
-
 load_dotenv()
 
 st.set_page_config(page_title="SilentCatch", page_icon="SC", layout="wide")
@@ -76,23 +75,26 @@ filtered = [finding for finding in findings if finding.severity in severity]
 if st.session_state.scan_complete:
     metric_columns = st.columns(3)
     metric_columns[0].metric("Findings", len(filtered))
-    metric_columns[1].metric("High", sum(finding.severity == "ERROR" for finding in filtered))
-    metric_columns[2].metric("Warning", sum(finding.severity == "WARNING" for finding in filtered))
+    metric_columns[1].metric(
+        "High", sum(finding.severity == "ERROR" for finding in filtered)
+    )
+    metric_columns[2].metric(
+        "Warning", sum(finding.severity == "WARNING" for finding in filtered)
+    )
 
     if filtered:
         rows = [finding_to_dict(finding) for finding in filtered]
         st.dataframe(rows, width="stretch")
 
         for finding in filtered:
-            with st.expander(
-                f"{finding.file}:{finding.line} - {finding.rule_id}"
-            ):
+            with st.expander(f"{finding.file}:{finding.line} - {finding.rule_id}"):
                 st.write(finding.problem)
                 st.write(f"Suggested level: **{finding.suggested_level}**")
                 st.write(finding.suggested_fix)
                 if use_llm:
                     finding_key = (
-                        f"{finding.file}:{finding.line}:{finding.rule_id}:{finding.problem}"
+                        f"{finding.file}:{finding.line}:{finding.rule_id}:"
+                        f"{finding.problem}"
                     )
                     explanation = st.session_state.explanations.get(finding_key)
                     if explanation:

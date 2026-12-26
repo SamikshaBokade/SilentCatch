@@ -6,7 +6,6 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 from zipfile import ZipFile
 
-
 MAX_ZIP_UPLOAD_SIZE = 10 * 1024 * 1024
 MAX_EXTRACTED_SIZE = 50 * 1024 * 1024
 MAX_ZIP_FILES = 1000
@@ -27,9 +26,7 @@ def extract_zip(uploaded_file: UploadedFile, destination: Path) -> None:
         if len(members) > MAX_ZIP_FILES:
             raise ValueError("The ZIP contains too many files.")
 
-        total_size = sum(
-            member.file_size for member in members if not member.is_dir()
-        )
+        total_size = sum(member.file_size for member in members if not member.is_dir())
         if total_size > MAX_EXTRACTED_SIZE:
             raise ValueError("The extracted ZIP exceeds the 50 MB size limit.")
 

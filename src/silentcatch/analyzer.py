@@ -115,7 +115,9 @@ def _is_secret_identifier(name: str) -> bool:
 
 def _is_mask_call(node: ast.Call) -> bool:
     method = _call_name(node.func).lower().split(".")[-1]
-    return method in MASK_METHODS or method.startswith(("mask_", "redact_", "sanitize_"))
+    return method in MASK_METHODS or method.startswith(
+        ("mask_", "redact_", "sanitize_")
+    )
 
 
 class _SecretReferenceVisitor(ast.NodeVisitor):
@@ -226,7 +228,9 @@ class _RuleVisitor(ast.NodeVisitor):
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         if node.value is not None:
             self._record_target_names([node.target], node.value)
-            if _is_session_constructor_call(node.value) and isinstance(node.target, ast.Name):
+            if _is_session_constructor_call(node.value) and isinstance(
+                node.target, ast.Name
+            ):
                 self._session_aliases.add(node.target.id)
         self.generic_visit(node)
 
@@ -247,7 +251,8 @@ class _RuleVisitor(ast.NodeVisitor):
                     "An exception handler does not log the error.",
                     "ERROR",
                     "ERROR",
-                    "Log the exception with logger.exception() and include useful context.",
+                    "Log the exception with logger.exception() and include "
+                    "useful context.",
                 )
 
             if not _contains_log_call(handler) and not _is_bare_reraise(handler):
@@ -264,7 +269,8 @@ class _RuleVisitor(ast.NodeVisitor):
                 "print() is used instead of a logging call.",
                 "WARNING",
                 "INFO",
-                "Replace print() with a logger method and choose a level for the message.",
+                "Replace print() with a logger method and choose a level "
+                "for the message.",
             )
 
         if (
@@ -296,7 +302,8 @@ class _RuleVisitor(ast.NodeVisitor):
                     "A secret or token reference may be written to the log.",
                     "ERROR",
                     "ERROR",
-                    "Remove secrets from logs and log a safe identifier or masked value.",
+                    "Remove secrets from logs and log a safe identifier "
+                    "or masked value.",
                 )
 
         self.generic_visit(node)
