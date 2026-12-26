@@ -85,3 +85,28 @@ logger.error("password=%s", data["password"])
     findings = analyze_file(source)
 
     assert [finding.rule_id for finding in findings] == ["secret-in-log"]
+
+
+def test_masked_password_is_not_flagged(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        "logger.info('password=%s', mask(password))\n",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []
+
+
+def test_indirect_secret_variable_is_flagged(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """password = get_password()
+message = f"{password}"
+logger.info(message)
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["secret-in-log"]
