@@ -7,7 +7,6 @@ import urllib.request
 
 from .analyzer import Finding
 
-
 OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
 SECRET_PATTERN = re.compile(
     r"(?i)(password|passwd|secret|token|api[_-]?key|credential)\s*[:=]\s*[^\s,;]+"
@@ -73,5 +72,6 @@ def explain_finding(
         return data["choices"][0]["message"]["content"]
     except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
         raise RuntimeError(
-            "The AI explanation could not be retrieved. Check the API key and internet connection."
+            "The AI explanation could not be retrieved. Check the API key "
+            "and internet connection."
         ) from error

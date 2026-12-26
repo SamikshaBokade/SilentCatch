@@ -42,3 +42,32 @@ def test_analyzer_finds_api_call_without_try(tmp_path):
     findings = analyze_file(source)
 
     assert [finding.rule_id for finding in findings] == ["api-db-no-error-log"]
+
+
+def test_analyzer_finds_session_alias_call_without_error_log(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """session = requests.Session()
+session.get('https://example.com')
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["api-db-no-error-log"]
+
+
+def test_bare_reraise_does_not_flag_session_api_call(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """session = requests.Session()
+try:
+    session.get('https://example.com')
+except requests.RequestException:
+    raise
+""",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []

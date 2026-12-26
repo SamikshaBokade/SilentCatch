@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 DEFAULT_EXCLUDED_DIRS = {
     ".git",
     ".mypy_cache",
@@ -24,7 +23,9 @@ GENERATED_FILE_MARKERS = (".generated.", "_generated.", "_pb2.", "_pb2_grpc.")
 
 def is_generated_file(path: Path) -> bool:
     name = path.name.lower()
-    return name.startswith("generated_") or any(marker in name for marker in GENERATED_FILE_MARKERS)
+    return name.startswith("generated_") or any(
+        marker in name for marker in GENERATED_FILE_MARKERS
+    )
 
 
 def scan_python_files(folder: str | Path) -> list[Path]:

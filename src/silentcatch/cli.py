@@ -41,7 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.format == "json":
-        output = json.dumps([finding_to_dict(finding) for finding in findings], indent=2)
+        output = json.dumps(
+            [finding_to_dict(finding) for finding in findings], indent=2
+        )
     else:
         output = _format_text(findings)
 

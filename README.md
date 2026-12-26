@@ -1,28 +1,42 @@
 # SilentCatch
 
-SilentCatch scans Python source files for logging mistakes without executing the scanned code. It uses deterministic `ast` rules first and optional LLM explanations second.
+SilentCatch finds logging mistakes in Python projects before they reach production.
+It uses deterministic AST rules first, then offers optional AI explanations without
+executing scanned code.
+
+![SilentCatch demo](docs/silentcatch-demo.png)
 
 ## Features
 
-- Finds Python files while skipping virtual environments, tests, generated files, caches, and build folders.
-- Detects unlogged exception handlers, `print()` calls, secret references in logs, duplicate log messages, and API/database calls with no error logging.
-- Recommends `DEBUG`, `INFO`, `WARNING`, or `ERROR` levels.
-- Produces text or JSON reports.
-- Offers a Streamlit UI and optional OpenAI explanations.
+- Scans Python files without importing or running the scanned project.
+- Skips virtual environments, tests, generated files, caches, and build folders.
+- Detects unlogged exceptions, `print()` calls, secret references in logs,
+  duplicate messages, and API/database calls without error logging.
+- Filters findings by `ERROR` and `WARNING`.
+- Supports local folders and ZIP uploads.
+- Includes a one-click demo.
+- Requests AI explanations only when you click **Explain this issue**.
+- Exports findings as JSON.
 
 ## Setup
 
-```powershell
-C:\Users\Samiksha\Desktop\SilentCatch\.venv\Scripts\python.exe -m pip install -e .
-```
-
-Activate the environment:
+Create a virtual environment and install SilentCatch with development tools:
 
 ```powershell
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
 ```
 
-For optional LLM explanations, copy `.env.example` to `.env` and add your own key:
+On macOS or Linux:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+For optional AI explanations, copy `.env.example` to `.env` and add your key:
 
 ```text
 OPENAI_API_KEY=your_key_here
@@ -33,15 +47,12 @@ Never commit `.env`.
 ## CLI
 
 ```powershell
-silentcatch C:\path\to\project
-silentcatch C:\path\to\project --format json --output report.json
+silentcatch .
+silentcatch . --format json --output report.json
+silentcatch ./demo
 ```
 
-Run the demo:
-
-```powershell
-silentcatch .\demo
-```
+The CLI scans `.py` files only and writes a text report by default.
 
 ## Streamlit UI
 
@@ -49,28 +60,44 @@ silentcatch .\demo
 streamlit run app.py
 ```
 
-Enter a local folder, select severity levels, and scan. The UI never executes the scanned code.
+Open `http://localhost:8501`. Choose a local folder or upload a ZIP, then scan
+the project. Use **Try demo** to run the included example without configuring
+a project.
 
-## Tests
+## Tests and style
 
 ```powershell
 python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
 ```
 
-## Why `ast`?
+## Why AST?
 
-`ast` parses source code into a structured syntax tree. SilentCatch can inspect exception handlers, calls, and log messages without importing or running the scanned project. This avoids side effects and makes rule results repeatable.
+Python's `ast` module turns source code into a structured syntax tree. SilentCatch
+can inspect exception handlers, calls, and log messages without importing or
+running the scanned project. This avoids side effects and makes rule results
+repeatable.
 
-## How levels are chosen
+## Current limitations
 
-- `DEBUG`: detailed developer diagnostics.
-- `INFO`: normal application progress.
-- `WARNING`: unexpected but recoverable conditions.
-- `ERROR`: failures that need attention, especially exceptions and secret exposure.
+- Rules are deterministic and intentionally conservative; dynamic logging,
+  metaprogramming, aliases, and custom wrappers may not be recognized.
+- The analyzer does not judge whether a log message contains enough context.
+- API/database detection covers common libraries and object names, not every
+  framework.
+- AI explanations require internet access and a valid OpenAI API key.
+- ZIP extraction is capped to protect the host, but large projects can still
+  take time to scan.
 
-## Limitations
+## What I'd build next
 
-- Dynamic logging calls and metaprogrammed code may not be recognized.
-- A log call in an exception handler is assumed to be adequate; the analyzer does not judge message quality.
-- API/database detection covers common names and libraries. Custom wrappers may need additional rules.
-- LLM explanations are optional and are not used to decide rule findings.
+- Add configurable rules and project-level settings.
+- Improve taint and alias tracking across assignments and functions.
+- Add source links and exact code snippets to findings.
+- Add SARIF/GitHub Code Scanning output.
+- Add an opt-in background scan for larger projects.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

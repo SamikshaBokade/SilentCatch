@@ -3,15 +3,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Protocol
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 import streamlit as st
 from dotenv import load_dotenv
 
 from silentcatch.llm import explain_finding
 from silentcatch.report import analyze_folder, finding_to_dict
-
+from silentcatch.zip_utils import extract_zip
 
 load_dotenv()
 
@@ -22,35 +21,12 @@ st.session_state.setdefault("explanations", {})
 st.session_state.setdefault("scan_complete", False)
 
 
-class _UploadedFile(Protocol):
-    def getvalue(self) -> bytes: ...
-
-
-def _extract_zip(uploaded_file: _UploadedFile, destination: Path) -> None:
-    zip_path = destination / "upload.zip"
-    zip_path.write_bytes(uploaded_file.getvalue())
-
-    with ZipFile(zip_path) as archive:
-        root = destination.resolve()
-        for member in archive.infolist():
-            target = (destination / member.filename).resolve()
-            try:
-                target.relative_to(root)
-            except ValueError as error:
-                raise ValueError("The ZIP contains a path outside its extraction folder.") from error
-
-            if member.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.read(member))
-
-
 st.title("SilentCatch")
 st.caption("Rules-first Python logging analysis. Scanned code is never executed.")
 
 folder = st.text_input("Local folder to scan", placeholder=r"C:\Users\you\project")
 uploaded_zip = st.file_uploader("Upload a ZIP project", type=["zip"])
+st.caption("ZIP limit: 10 MB compressed, 50 MB extracted.")
 severity = st.multiselect(
     "Severity",
     options=("ERROR", "WARNING"),
@@ -79,10 +55,13 @@ if scan_zip:
         try:
             with TemporaryDirectory() as temporary_folder:
                 extraction_folder = Path(temporary_folder)
-                _extract_zip(uploaded_zip, extraction_folder)
-                st.session_state.findings = analyze_folder(extraction_folder)
+                extract_zip(uploaded_zip, extraction_folder)
+                st.session_state.findings = analyze_folder(
+                    extraction_folder,
+                    relative_paths=True,
+                )
                 st.session_state.scan_complete = True
-        except (BadZipFile, OSError, ValueError) as error:
+        except (BadZipFile, OSError, RuntimeError, ValueError) as error:
             st.error(str(error))
 
 if try_demo:
@@ -96,23 +75,26 @@ filtered = [finding for finding in findings if finding.severity in severity]
 if st.session_state.scan_complete:
     metric_columns = st.columns(3)
     metric_columns[0].metric("Findings", len(filtered))
-    metric_columns[1].metric("High", sum(finding.severity == "ERROR" for finding in filtered))
-    metric_columns[2].metric("Warning", sum(finding.severity == "WARNING" for finding in filtered))
+    metric_columns[1].metric(
+        "High", sum(finding.severity == "ERROR" for finding in filtered)
+    )
+    metric_columns[2].metric(
+        "Warning", sum(finding.severity == "WARNING" for finding in filtered)
+    )
 
     if filtered:
         rows = [finding_to_dict(finding) for finding in filtered]
         st.dataframe(rows, width="stretch")
 
         for finding in filtered:
-            with st.expander(
-                f"{finding.file}:{finding.line} - {finding.rule_id}"
-            ):
+            with st.expander(f"{finding.file}:{finding.line} - {finding.rule_id}"):
                 st.write(finding.problem)
                 st.write(f"Suggested level: **{finding.suggested_level}**")
                 st.write(finding.suggested_fix)
                 if use_llm:
                     finding_key = (
-                        f"{finding.file}:{finding.line}:{finding.rule_id}:{finding.problem}"
+                        f"{finding.file}:{finding.line}:{finding.rule_id}:"
+                        f"{finding.problem}"
                     )
                     explanation = st.session_state.explanations.get(finding_key)
                     if explanation:
