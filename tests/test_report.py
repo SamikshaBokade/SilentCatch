@@ -9,3 +9,12 @@ def test_analyze_folder_returns_findings_and_syntax_error(tmp_path):
 
     assert [finding.rule_id for finding in findings] == ["except-no-log", "syntax-error"]
     assert finding_to_dict(findings[0])["file"] == str(tmp_path / "bad.py")
+
+
+def test_analyze_file_accepts_utf8_bom(tmp_path):
+    source = tmp_path / "bom.py"
+    source.write_text("print('ok')\n", encoding="utf-8-sig")
+
+    findings = analyze_folder(tmp_path)
+
+    assert [finding.rule_id for finding in findings] == ["print-instead-of-log"]

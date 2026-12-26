@@ -67,7 +67,11 @@ def explain_finding(
         method="POST",
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        data = json.loads(response.read().decode("utf-8"))
-
-    return data["choices"][0]["message"]["content"]
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        return data["choices"][0]["message"]["content"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        raise RuntimeError(
+            "The AI explanation could not be retrieved. Check the API key and internet connection."
+        ) from error

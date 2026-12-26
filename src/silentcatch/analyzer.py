@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,9 +28,6 @@ LOG_METHODS = {
     "warn",
 }
 
-SECRET_WORDS = ("password", "passwd", "secret", "token", "api_key", "apikey", "credential")
-
-
 def _call_name(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
         return node.id
@@ -40,7 +38,10 @@ def _call_name(node: ast.AST) -> str:
 
 
 def _is_log_call(node: ast.AST) -> bool:
-    return isinstance(node, ast.Call) and _call_name(node.func).split(".")[-1] in LOG_METHODS
+    if not isinstance(node, ast.Call):
+        return False
+    name = _call_name(node.func)
+    return name != "math.log" and name.split(".")[-1] in LOG_METHODS
 
 
 def _is_api_db_call(node: ast.AST) -> bool:
@@ -74,13 +75,40 @@ def _message_text(node: ast.AST) -> str:
     return ""
 
 
+def _is_secret_identifier(name: str) -> bool:
+    normalized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
+    parts = tuple(part for part in re.split(r"[^a-z0-9]+", normalized) if part)
+    if "password" in parts or "passwd" in parts or "secret" in parts:
+        return True
+    if "credential" in parts or "credentials" in parts:
+        return True
+    if "token" in parts:
+        return True
+    return "api" in parts and "key" in parts
+
+
 def _contains_secret_reference(node: ast.AST) -> bool:
     for child in ast.walk(node):
-        if isinstance(child, ast.Name) and any(word in child.id.lower() for word in SECRET_WORDS):
+        if isinstance(child, ast.Name) and _is_secret_identifier(child.id):
             return True
-        if isinstance(child, ast.Attribute) and any(word in child.attr.lower() for word in SECRET_WORDS):
+        if isinstance(child, ast.Attribute) and _is_secret_identifier(child.attr):
+            return True
+        if (
+            isinstance(child, ast.Subscript)
+            and isinstance(child.slice, ast.Constant)
+            and isinstance(child.slice.value, str)
+            and _is_secret_identifier(child.slice.value)
+        ):
             return True
     return False
+
+
+def _is_bare_reraise(handler: ast.ExceptHandler) -> bool:
+    return (
+        len(handler.body) == 1
+        and isinstance(handler.body[0], ast.Raise)
+        and handler.body[0].exc is None
+    )
 
 
 class _RuleVisitor(ast.NodeVisitor):
@@ -88,6 +116,8 @@ class _RuleVisitor(ast.NodeVisitor):
         self.file_name = file_name
         self.findings: list[Finding] = []
         self.logged_messages: dict[str, int] = {}
+        self._try_api_calls: set[int] = set()
+        self._reported_api_calls: set[int] = set()
 
     def _add(
         self,
@@ -110,9 +140,30 @@ class _RuleVisitor(ast.NodeVisitor):
             )
         )
 
+    def _add_api_db_finding(self, node: ast.Call) -> None:
+        if id(node) in self._reported_api_calls:
+            return
+        self._reported_api_calls.add(id(node))
+        self._add(
+            node,
+            "api-db-no-error-log",
+            "An API or database call has no error logging.",
+            "ERROR",
+            "ERROR",
+            "Wrap the call in error handling and log the exception with context.",
+        )
+
     def visit_Try(self, node: ast.Try) -> None:
+        api_calls = [
+            child
+            for statement in node.body
+            for child in ast.walk(statement)
+            if _is_api_db_call(child)
+        ]
+        self._try_api_calls.update(id(call) for call in api_calls)
+
         for handler in node.handlers:
-            if not _contains_log_call(handler):
+            if not _contains_log_call(handler) and not _is_bare_reraise(handler):
                 self._add(
                     handler,
                     "except-no-log",
@@ -122,17 +173,9 @@ class _RuleVisitor(ast.NodeVisitor):
                     "Log the exception with logger.exception() and include useful context.",
                 )
 
-                for statement in node.body:
-                    for child in ast.walk(statement):
-                        if _is_api_db_call(child):
-                            self._add(
-                                child,
-                                "api-db-no-error-log",
-                                "An API or database call has no error logging.",
-                                "ERROR",
-                                "ERROR",
-                                "Wrap the call in error handling and log the exception with context.",
-                            )
+            if not _contains_log_call(handler):
+                for call in api_calls:
+                    self._add_api_db_finding(call)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -146,6 +189,9 @@ class _RuleVisitor(ast.NodeVisitor):
                 "INFO",
                 "Replace print() with a logger method and choose a level for the message.",
             )
+
+        if _is_api_db_call(node) and id(node) not in self._try_api_calls:
+            self._add_api_db_finding(node)
 
         if _is_log_call(node):
             message = _message_text(node.args[0]) if node.args else ""
@@ -178,7 +224,7 @@ class _RuleVisitor(ast.NodeVisitor):
 
 def analyze_file(path: str | Path) -> list[Finding]:
     file_path = Path(path)
-    source = file_path.read_text(encoding="utf-8")
+    source = file_path.read_text(encoding="utf-8-sig")
     tree = ast.parse(source, filename=str(file_path))
     visitor = _RuleVisitor(str(file_path))
     visitor.visit(tree)
