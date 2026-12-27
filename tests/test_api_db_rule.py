@@ -78,6 +78,34 @@ session.get('https://example.com', timeout=5)
     assert [finding.rule_id for finding in findings] == ["api-db-no-error-log"]
 
 
+def test_analyzer_finds_requests_import_alias_call(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """import requests as r
+r.get('https://example.com', timeout=5)
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["api-db-no-error-log"]
+
+
+def test_analyzer_finds_direct_requests_import_call(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """from requests import get
+get('https://example.com', timeout=5)
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["api-db-no-error-log"]
+
+
 def test_requests_call_without_timeout_is_reported(tmp_path):
     source = tmp_path / "sample.py"
     source.write_text(
@@ -86,6 +114,40 @@ def test_requests_call_without_timeout_is_reported(tmp_path):
         requests.get('https://example.com')
     except requests.RequestException:
         logger.exception('request failed')
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["requests-no-timeout"]
+
+
+def test_requests_import_alias_without_timeout_is_reported(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """import requests as r
+try:
+    r.get('https://example.com')
+except r.RequestException:
+    logger.exception('request failed')
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["requests-no-timeout"]
+
+
+def test_direct_requests_import_without_timeout_is_reported(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """from requests import get
+try:
+    get('https://example.com')
+except requests.RequestException:
+    logger.exception('request failed')
 """,
         encoding="utf-8",
     )
@@ -153,6 +215,21 @@ try:
     session.get('https://example.com', timeout=5)
 except requests.RequestException:
     raise
+""",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []
+
+
+def test_session_alias_does_not_leak_between_functions(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def first():
+    session = requests.Session()
+
+def second():
+    session.get('https://example.com', timeout=5)
 """,
         encoding="utf-8",
     )

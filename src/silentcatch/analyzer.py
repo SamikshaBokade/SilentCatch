@@ -7,6 +7,8 @@ import tokenize
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .config import RULE_IDS as RULE_IDS
+from .config import SilentCatchConfig
 from .security import mask_secrets
 
 
@@ -26,20 +28,21 @@ class Finding:
     severity: str
     suggested_level: str
     suggested_fix: str
+    confidence: str = "Medium"
     function_name: str = "<module>"
     code_preview: tuple[CodeLine, ...] = ()
 
 
-RULE_IDS = {
-    "api-db-no-error-log",
-    "duplicate-log-message",
-    "except-no-log",
-    "http-status-unchecked",
-    "print-instead-of-log",
-    "requests-no-timeout",
-    "secret-in-log",
-    "secret-in-print",
-    "syntax-error",
+RULE_CONFIDENCE = {
+    "api-db-no-error-log": "Medium",
+    "duplicate-log-message": "Low",
+    "except-no-log": "Medium",
+    "http-status-unchecked": "Medium",
+    "print-instead-of-log": "Medium",
+    "requests-no-timeout": "Medium",
+    "secret-in-log": "High",
+    "secret-in-print": "High",
+    "syntax-error": "High",
 }
 
 
@@ -54,6 +57,7 @@ LOG_METHODS = {
     "warn",
 }
 
+KNOWN_LOGGER_NAMES = {"log", "logger"}
 MASK_METHODS = {"mask", "masked", "redact", "sanitize", "anonymize", "hide"}
 SESSION_CONSTRUCTORS = {"session", "client", "clientsession"}
 API_METHODS = {"get", "post", "put", "patch", "delete", "request", "head", "options"}
@@ -71,27 +75,86 @@ def _call_name(node: ast.AST) -> str:
     return ""
 
 
-def _is_log_call(node: ast.AST) -> bool:
+def _canonical_name(name: str, aliases: dict[str, str]) -> str:
+    if name in aliases:
+        return aliases[name]
+    parts = name.split(".")
+    if parts[0] in aliases:
+        return ".".join((aliases[parts[0]], *parts[1:]))
+    return name
+
+
+def _is_log_call(
+    node: ast.AST,
+    logger_variables: set[str] | None = None,
+    import_aliases: dict[str, str] | None = None,
+    custom_wrappers: set[str] | None = None,
+) -> bool:
     if not isinstance(node, ast.Call):
         return False
-    name = _call_name(node.func)
-    return (
-        name not in {"math.log", "warnings.warn"} and name.split(".")[-1] in LOG_METHODS
+    name = _canonical_name(
+        _call_name(node.func),
+        import_aliases or {},
     )
-
-
-def _is_session_constructor_call(node: ast.AST) -> bool:
-    if not isinstance(node, ast.Call):
-        return False
-    return _call_name(node.func).lower().split(".")[-1] in SESSION_CONSTRUCTORS
-
-
-def _is_api_db_call(node: ast.AST, session_aliases: set[str] | None = None) -> bool:
-    if not isinstance(node, ast.Call):
+    lower_name = name.lower()
+    if lower_name in {"math.log", "warnings.warn"}:
         return False
 
-    name = _call_name(node.func).lower()
-    if _is_session_constructor_call(node):
+    parts = lower_name.split(".")
+    if parts[-1] in (custom_wrappers or set()):
+        return True
+    if parts[-1] not in LOG_METHODS:
+        return False
+
+    prefix = ".".join(parts[:-1])
+    if prefix == "logging":
+        return True
+
+    known_logger_names = logger_variables or set()
+    if prefix in known_logger_names or prefix.split(".")[0] in known_logger_names:
+        return True
+    return prefix.split(".")[-1] in KNOWN_LOGGER_NAMES
+
+
+def _is_session_constructor_call(
+    node: ast.AST,
+    import_aliases: dict[str, str] | None = None,
+) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    name = _canonical_name(
+        _call_name(node.func),
+        import_aliases or {},
+    )
+    return name.lower().split(".")[-1] in SESSION_CONSTRUCTORS
+
+
+def _is_logger_constructor_call(
+    node: ast.AST,
+    import_aliases: dict[str, str] | None = None,
+) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    name = _canonical_name(
+        _call_name(node.func),
+        import_aliases or {},
+    )
+    return name.lower() == "logging.getlogger"
+
+
+def _is_api_db_call(
+    node: ast.AST,
+    session_aliases: set[str] | None = None,
+    import_aliases: dict[str, str] | None = None,
+) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+
+    name = _canonical_name(
+        _call_name(node.func),
+        import_aliases or {},
+    ).lower()
+    if _is_session_constructor_call(node, import_aliases):
         return False
 
     api_names = ("requests.", "httpx.", "urllib.", "aiohttp.")
@@ -115,11 +178,15 @@ def _is_api_db_call(node: ast.AST, session_aliases: set[str] | None = None) -> b
 def _is_requests_call(
     node: ast.AST,
     session_aliases: set[str] | None = None,
+    import_aliases: dict[str, str] | None = None,
 ) -> bool:
     if not isinstance(node, ast.Call):
         return False
 
-    name = _call_name(node.func).lower()
+    name = _canonical_name(
+        _call_name(node.func),
+        import_aliases or {},
+    ).lower()
     parts = name.split(".")
     if name.startswith("requests.") and parts[-1] in API_METHODS:
         return True
@@ -154,13 +221,20 @@ def get_ignored_lines(source: str) -> set[int]:
             ignored_lines.add(line_number)
             if token.string.strip().lower() == "# silentcatch: ignore":
                 ignored_lines.add(line_number + 1)
-    except (IndentationError, tokenize.TokenError):
+    except (IndentationError, tokenize.TokenError):  # silentcatch: ignore
         pass
     return ignored_lines
 
 
-def _contains_log_call(node: ast.AST) -> bool:
-    return any(_is_log_call(child) for child in ast.walk(node))
+def _contains_log_call(
+    node: ast.AST,
+    logger_variables: set[str] | None = None,
+    import_aliases: dict[str, str] | None = None,
+) -> bool:
+    return any(
+        _is_log_call(child, logger_variables, import_aliases)
+        for child in ast.walk(node)
+    )
 
 
 def _message_text(node: ast.AST) -> str:
@@ -238,11 +312,73 @@ def _contains_secret_reference(
     return visitor.found
 
 
-def _is_bare_reraise(handler: ast.ExceptHandler) -> bool:
-    return (
-        len(handler.body) == 1
-        and isinstance(handler.body[0], ast.Raise)
-        and handler.body[0].exc is None
+def _sequence_guarantees_log_or_reraise(
+    statements: list[ast.stmt],
+    logger_variables: set[str],
+    import_aliases: dict[str, str],
+    custom_wrappers: set[str],
+) -> bool:
+    for statement in statements:
+        if isinstance(statement, ast.Raise):
+            return True
+        if (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and _is_log_call(
+                statement.value,
+                logger_variables,
+                import_aliases,
+                custom_wrappers,
+            )
+        ):
+            return True
+        if isinstance(statement, ast.If):
+            if (
+                statement.orelse
+                and _sequence_guarantees_log_or_reraise(
+                    statement.body,
+                    logger_variables,
+                    import_aliases,
+                    custom_wrappers,
+                )
+                and _sequence_guarantees_log_or_reraise(
+                    statement.orelse,
+                    logger_variables,
+                    import_aliases,
+                    custom_wrappers,
+                )
+            ):
+                return True
+        if isinstance(statement, ast.Try):
+            if _sequence_guarantees_log_or_reraise(
+                statement.body,
+                logger_variables,
+                import_aliases,
+                custom_wrappers,
+            ) and all(
+                _sequence_guarantees_log_or_reraise(
+                    handler.body,
+                    logger_variables,
+                    import_aliases,
+                    custom_wrappers,
+                )
+                for handler in statement.handlers
+            ):
+                return True
+    return False
+
+
+def _handler_has_logging_on_every_path(
+    handler: ast.ExceptHandler,
+    logger_variables: set[str],
+    import_aliases: dict[str, str],
+    custom_wrappers: set[str],
+) -> bool:
+    return _sequence_guarantees_log_or_reraise(
+        handler.body,
+        logger_variables,
+        import_aliases,
+        custom_wrappers,
     )
 
 
@@ -251,7 +387,9 @@ class _RuleVisitor(ast.NodeVisitor):
         self,
         file_name: str,
         ignored_lines: set[int] | None = None,
+        config: SilentCatchConfig | None = None,
     ) -> None:
+        config = config or SilentCatchConfig()
         self.file_name = file_name
         self.findings: list[Finding] = []
         self.logged_messages: dict[str, int] = {}
@@ -259,9 +397,18 @@ class _RuleVisitor(ast.NodeVisitor):
         self._reported_api_calls: set[int] = set()
         self._module_secret_variables: set[str] = set()
         self._secret_variables = self._module_secret_variables
-        self._session_aliases: set[str] = set()
+        self._module_session_aliases: set[str] = set()
+        self._session_aliases = self._module_session_aliases
+        self._module_logger_variables = set(KNOWN_LOGGER_NAMES) | set(
+            config.custom_loggers
+        )
+        self._logger_variables = self._module_logger_variables
+        self._module_import_aliases: dict[str, str] = {}
+        self._import_aliases = self._module_import_aliases
         self._function_stack: list[str] = []
         self._ignored_lines = ignored_lines or set()
+        self._enabled_rules = config.enabled_rules
+        self._custom_wrappers = set(config.custom_wrappers)
         self._http_responses: dict[str, ast.Call] = {}
         self._checked_http_responses: set[str] = set()
 
@@ -274,6 +421,8 @@ class _RuleVisitor(ast.NodeVisitor):
         level: str,
         fix: str,
     ) -> None:
+        if rule_id not in self._enabled_rules:
+            return
         if getattr(node, "lineno", 0) in self._ignored_lines:
             return
         self.findings.append(
@@ -285,6 +434,7 @@ class _RuleVisitor(ast.NodeVisitor):
                 severity=severity,
                 suggested_level=level,
                 suggested_fix=fix,
+                confidence=RULE_CONFIDENCE.get(rule_id, "Medium"),
                 function_name=".".join(self._function_stack) or "<module>",
             )
         )
@@ -310,12 +460,55 @@ class _RuleVisitor(ast.NodeVisitor):
                 elif isinstance(target, (ast.List, ast.Tuple)):
                     self._record_target_names(list(target.elts), value)
 
+    def _record_import_alias(self, local_name: str, canonical_name: str) -> None:
+        self._import_aliases[local_name] = canonical_name
+        if not self._function_stack:
+            self._module_import_aliases[local_name] = canonical_name
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            if alias.name in {"logging", "requests"}:
+                local_name = alias.asname or alias.name
+                self._record_import_alias(local_name, alias.name)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module not in {"logging", "requests"}:
+            return
+        for alias in node.names:
+            local_name = alias.asname or alias.name
+            self._record_import_alias(
+                local_name,
+                f"{node.module}.{alias.name}",
+            )
+
+    def _record_logger_target(self, targets: list[ast.expr], value: ast.AST) -> None:
+        if not _is_logger_constructor_call(value, self._import_aliases):
+            return
+        for target in targets:
+            if isinstance(target, ast.Name):
+                self._logger_variables.add(target.id)
+
+    def _record_session_target(
+        self,
+        targets: list[ast.expr],
+        value: ast.AST,
+    ) -> None:
+        if not _is_session_constructor_call(value, self._import_aliases):
+            return
+        for target in targets:
+            if isinstance(target, ast.Name):
+                self._session_aliases.add(target.id)
+
     def _record_http_response(
         self,
         targets: list[ast.expr],
         value: ast.AST,
     ) -> None:
-        if not _is_requests_call(value, self._session_aliases):
+        if not _is_requests_call(
+            value,
+            self._session_aliases,
+            self._import_aliases,
+        ):
             return
         for target in targets:
             if isinstance(target, ast.Name):
@@ -337,27 +530,29 @@ class _RuleVisitor(ast.NodeVisitor):
     def visit_Assign(self, node: ast.Assign) -> None:
         self._record_target_names(node.targets, node.value)
         self._record_http_response(node.targets, node.value)
-        if _is_session_constructor_call(node.value):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    self._session_aliases.add(target.id)
+        self._record_logger_target(node.targets, node.value)
+        self._record_session_target(node.targets, node.value)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         if node.value is not None:
             self._record_target_names([node.target], node.value)
             self._record_http_response([node.target], node.value)
-            if _is_session_constructor_call(node.value) and isinstance(
-                node.target, ast.Name
-            ):
-                self._session_aliases.add(node.target.id)
+            self._record_logger_target([node.target], node.value)
+            self._record_session_target([node.target], node.value)
         self.generic_visit(node)
 
     def _visit_function(self, node: ast.AST) -> None:
         previous_secret_variables = self._secret_variables
+        previous_session_aliases = self._session_aliases
+        previous_logger_variables = self._logger_variables
+        previous_import_aliases = self._import_aliases
         previous_http_responses = self._http_responses
         previous_checked_http_responses = self._checked_http_responses
         self._secret_variables = set(self._module_secret_variables)
+        self._session_aliases = set(self._module_session_aliases)
+        self._logger_variables = set(self._module_logger_variables)
+        self._import_aliases = dict(self._module_import_aliases)
         self._http_responses = {}
         self._checked_http_responses = set()
         function_name = getattr(node, "name", "")
@@ -368,6 +563,9 @@ class _RuleVisitor(ast.NodeVisitor):
             self._flush_http_responses()
             self._function_stack.pop()
             self._secret_variables = previous_secret_variables
+            self._session_aliases = previous_session_aliases
+            self._logger_variables = previous_logger_variables
+            self._import_aliases = previous_import_aliases
             self._http_responses = previous_http_responses
             self._checked_http_responses = previous_checked_http_responses
 
@@ -382,7 +580,11 @@ class _RuleVisitor(ast.NodeVisitor):
             child
             for statement in node.body
             for child in ast.walk(statement)
-            if _is_api_db_call(child, self._session_aliases)
+            if _is_api_db_call(
+                child,
+                self._session_aliases,
+                self._import_aliases,
+            )
         ]
         self._try_api_calls.update(id(call) for call in api_calls)
 
@@ -391,7 +593,12 @@ class _RuleVisitor(ast.NodeVisitor):
                 self._add_api_db_finding(call)
 
         for handler in node.handlers:
-            if not _contains_log_call(handler) and not _is_bare_reraise(handler):
+            if not _handler_has_logging_on_every_path(
+                handler,
+                self._logger_variables,
+                self._import_aliases,
+                self._custom_wrappers,
+            ):
                 self._add(
                     handler,
                     "except-no-log",
@@ -402,14 +609,23 @@ class _RuleVisitor(ast.NodeVisitor):
                     "useful context.",
                 )
 
-            if not _contains_log_call(handler) and not _is_bare_reraise(handler):
+            if not _handler_has_logging_on_every_path(
+                handler,
+                self._logger_variables,
+                self._import_aliases,
+                self._custom_wrappers,
+            ):
                 for call in api_calls:
                     self._add_api_db_finding(call)
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         name = _call_name(node.func)
-        if _is_requests_call(node, self._session_aliases) and not _has_timeout(node):
+        if _is_requests_call(
+            node,
+            self._session_aliases,
+            self._import_aliases,
+        ) and not _has_timeout(node):
             self._add(
                 node,
                 "requests-no-timeout",
@@ -449,12 +665,21 @@ class _RuleVisitor(ast.NodeVisitor):
                 )
 
         if (
-            _is_api_db_call(node, self._session_aliases)
+            _is_api_db_call(
+                node,
+                self._session_aliases,
+                self._import_aliases,
+            )
             and id(node) not in self._try_api_calls
         ):
             self._add_api_db_finding(node)
 
-        if _is_log_call(node):
+        if _is_log_call(
+            node,
+            self._logger_variables,
+            self._import_aliases,
+            self._custom_wrappers,
+        ):
             message = _message_text(node.args[0]) if node.args else ""
             if message:
                 previous_line = self.logged_messages.get(message)
@@ -493,11 +718,19 @@ class _RuleVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def analyze_file(path: str | Path) -> list[Finding]:
+def analyze_file(
+    path: str | Path,
+    *,
+    config: SilentCatchConfig | None = None,
+) -> list[Finding]:
     file_path = Path(path)
     source = file_path.read_text(encoding="utf-8-sig")
     tree = ast.parse(source, filename=str(file_path))
-    visitor = _RuleVisitor(str(file_path), get_ignored_lines(source))
+    visitor = _RuleVisitor(
+        str(file_path),
+        get_ignored_lines(source),
+        config=config,
+    )
     visitor.visit(tree)
     visitor._flush_http_responses()
     findings = [

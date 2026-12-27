@@ -1,6 +1,6 @@
-from silentcatch.analyzer import RULE_IDS, CodeLine, Finding
+from silentcatch.analyzer import RULE_CONFIDENCE, RULE_IDS, CodeLine, Finding
 from silentcatch.explanations import RULE_EXPLANATIONS
-from silentcatch.report import analyze_folder, finding_to_dict
+from silentcatch.report import analyze_folder, finding_to_dict, report_to_sarif
 
 
 def test_analyze_folder_returns_findings_and_syntax_error(tmp_path):
@@ -48,6 +48,11 @@ def test_every_rule_has_a_complete_explanation():
         assert explanation.example_after
 
 
+def test_every_rule_has_a_confidence():
+    assert set(RULE_IDS) == set(RULE_CONFIDENCE)
+    assert set(RULE_CONFIDENCE.values()) == {"High", "Medium", "Low"}
+
+
 def test_report_contains_explanation_fix_and_masked_preview():
     finding = Finding(
         file="sample.py",
@@ -68,6 +73,7 @@ def test_report_contains_explanation_fix_and_masked_preview():
     assert report["example"]["after"]
     assert "hunter2" not in str(report)
     assert "[REDACTED]" in report["code_preview"][0]["code"]
+    assert report["confidence"] == "Medium"
 
 
 def test_silentcatch_ignore_comment_suppresses_syntax_error(tmp_path):
@@ -77,3 +83,28 @@ def test_silentcatch_ignore_comment_suppresses_syntax_error(tmp_path):
     )
 
     assert analyze_folder(tmp_path) == []
+
+
+def test_sarif_report_contains_rule_and_location():
+    finding = Finding(
+        file="sample.py",
+        line=5,
+        rule_id="except-no-log",
+        problem="An exception is not logged.",
+        severity="ERROR",
+        suggested_level="ERROR",
+        suggested_fix="Log the exception.",
+        confidence="Medium",
+        function_name="load",
+    )
+
+    sarif = report_to_sarif([finding])
+
+    assert sarif["version"] == "2.1.0"
+    assert sarif["runs"][0]["results"][0]["ruleId"] == "except-no-log"
+    assert (
+        sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["region"][
+            "startLine"
+        ]
+        == 5
+    )

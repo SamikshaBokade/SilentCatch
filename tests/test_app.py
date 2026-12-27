@@ -28,7 +28,7 @@ def test_ai_explanation_buttons_are_per_issue():
     app = AppTest.from_file(APP_PATH).run()
     app.radio[0].set_value("Demo").run()
     app.button[0].click().run()
-    app.checkbox[0].check().run()
+    app.checkbox[1].check().run()
 
     assert [button.label for button in app.button].count("Explain this issue") == 5
 
@@ -58,7 +58,7 @@ def test_empty_folder_shows_clear_message(tmp_path):
     app = AppTest.from_file(APP_PATH).run()
 
     app.radio[0].set_value("Folder").run()
-    app.text_input[0].set_value(str(tmp_path)).run()
+    app.text_input[1].set_value(str(tmp_path)).run()
     app.button[0].click().run()
 
     assert "No issues found" in app.info[0].value
@@ -69,7 +69,32 @@ def test_missing_folder_shows_clear_error(tmp_path):
     missing = tmp_path / "missing"
 
     app.radio[0].set_value("Folder").run()
-    app.text_input[0].set_value(str(missing)).run()
+    app.text_input[1].set_value(str(missing)).run()
     app.button[0].click().run()
 
     assert "does not exist" in app.error[0].value
+
+
+def test_search_and_rule_filter_reduce_demo_findings():
+    app = AppTest.from_file(APP_PATH).run()
+    app.radio[0].set_value("Demo").run()
+    app.button[0].click().run()
+
+    app.text_input[0].set_value("secret").run()
+    assert app.metric[0].value == "1"
+
+    app.text_input[0].set_value("").run()
+    app.multiselect[1].set_value(["print-instead-of-log"]).run()
+    assert app.metric[0].value == "1"
+
+
+def test_hide_false_positive_removes_and_can_restore_finding():
+    app = AppTest.from_file(APP_PATH).run()
+    app.radio[0].set_value("Demo").run()
+    app.button[0].click().run()
+
+    app.button[0].click().run()
+    assert app.metric[0].value == "4"
+
+    app.checkbox[0].check().run()
+    assert app.metric[0].value == "5"

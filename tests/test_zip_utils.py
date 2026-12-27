@@ -1,7 +1,7 @@
 import io
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 import pytest
 
@@ -56,6 +56,17 @@ def test_extract_zip_writes_project_files(tmp_path):
     zip_utils.extract_zip(UploadedFile(archive), tmp_path)
 
     assert (tmp_path / "project" / "app.py").read_bytes() == b"print('x')"
+
+
+def test_extract_zip_accepts_empty_archive(tmp_path):
+    zip_utils.extract_zip(UploadedFile(make_zip({})), tmp_path)
+
+    assert analyze_folder(tmp_path) == []
+
+
+def test_extract_zip_rejects_wrong_file_type(tmp_path):
+    with pytest.raises(BadZipFile):
+        zip_utils.extract_zip(UploadedFile(b"not a zip"), tmp_path)
 
 
 def test_zip_scan_keeps_code_preview_after_temporary_folder_is_deleted():

@@ -73,6 +73,77 @@ def test_bare_reraise_is_not_reported(tmp_path):
     assert analyze_file(source) == []
 
 
+def test_parser_error_does_not_count_as_logging(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def load():
+    try:
+        risky()
+    except Exception:
+        parser.error('bad input')
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["except-no-log"]
+
+
+def test_logger_object_assignment_counts_as_logging(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """import logging
+audit = logging.getLogger(__name__)
+try:
+    risky()
+except Exception:
+    audit.exception('failed')
+""",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []
+
+
+def test_except_path_must_log_or_reraise_on_every_path(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def load():
+    try:
+        risky()
+    except Exception:
+        if retry:
+            logger.exception('failed')
+        else:
+            pass
+""",
+        encoding="utf-8",
+    )
+
+    findings = analyze_file(source)
+
+    assert [finding.rule_id for finding in findings] == ["except-no-log"]
+
+
+def test_except_path_is_safe_when_every_branch_logs_or_reraises(tmp_path):
+    source = tmp_path / "sample.py"
+    source.write_text(
+        """def load():
+    try:
+        risky()
+    except Exception:
+        if retry:
+            logger.exception('failed')
+        else:
+            raise
+""",
+        encoding="utf-8",
+    )
+
+    assert analyze_file(source) == []
+
+
 def test_max_tokens_is_not_a_secret_but_password_subscript_is(tmp_path):
     source = tmp_path / "sample.py"
     source.write_text(
