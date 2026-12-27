@@ -6,6 +6,16 @@ executing scanned code.
 
 ![Current SilentCatch UI](docs/silentcatch-demo.png)
 
+## Live app
+
+The free Streamlit Community Cloud deployment is available at:
+
+https://silentcatch.streamlit.app/
+
+The live app uses the `copilot/silentcatch-improvements` branch. It is a public
+demo: folder scanning is not available in the hosted environment, but Demo and
+ZIP uploads work.
+
 ## Features
 
 - Scans Python files without importing or running the scanned project.
@@ -49,6 +59,18 @@ OPENAI_API_KEY=your_key_here
 ```
 
 Never commit `.env`.
+
+## Free hosting
+
+SilentCatch is ready for Streamlit Community Cloud. The repository includes
+`requirements.txt`, which installs the project and its runtime dependencies.
+
+Deployment settings:
+
+- Repository: `SamikshaBokade/SilentCatch`
+- Branch: `copilot/silentcatch-improvements`
+- Main file: `app.py`
+- App URL: `https://silentcatch.streamlit.app/`
 
 ## CLI
 
