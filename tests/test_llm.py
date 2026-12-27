@@ -1,6 +1,6 @@
 import pytest
 
-from silentcatch.analyzer import Finding
+from silentcatch.analyzer import CodeLine, Finding
 from silentcatch.llm import build_prompt, redact_secrets
 
 
@@ -13,11 +13,13 @@ def test_prompt_contains_only_finding_metadata():
         severity="ERROR",
         suggested_level="ERROR",
         suggested_fix="Remove the secret from the log.",
+        code_preview=(CodeLine(1, "private_source = 'do not send'", True),),
     )
 
     prompt = build_prompt(finding)
 
     assert "secret_project.py" not in prompt
+    assert "private_source" not in prompt
     assert "Rule: secret-in-log" in prompt
     assert "A secret may be written" in prompt
 

@@ -1,3 +1,5 @@
+from silentcatch.analyzer import RULE_IDS, CodeLine, Finding
+from silentcatch.explanations import RULE_EXPLANATIONS
 from silentcatch.report import analyze_folder, finding_to_dict
 
 
@@ -33,3 +35,45 @@ def test_analyze_folder_can_return_relative_paths(tmp_path):
     findings = analyze_folder(tmp_path, relative_paths=True)
 
     assert findings[0].file == "project/sample.py"
+
+
+def test_every_rule_has_a_complete_explanation():
+    assert set(RULE_IDS) == set(RULE_EXPLANATIONS)
+
+    for explanation in RULE_EXPLANATIONS.values():
+        assert explanation.title
+        assert explanation.why_it_matters
+        assert explanation.how_to_fix
+        assert explanation.example_before
+        assert explanation.example_after
+
+
+def test_report_contains_explanation_fix_and_masked_preview():
+    finding = Finding(
+        file="sample.py",
+        line=1,
+        rule_id="except-no-log",
+        problem="An exception is not logged.",
+        severity="ERROR",
+        suggested_level="ERROR",
+        suggested_fix="Log the exception.",
+        code_preview=(CodeLine(1, 'password = "hunter2"', False),),
+    )
+
+    report = finding_to_dict(finding)
+
+    assert report["explanation"]
+    assert report["fix"]
+    assert report["example"]["before"]
+    assert report["example"]["after"]
+    assert "hunter2" not in str(report)
+    assert "[REDACTED]" in report["code_preview"][0]["code"]
+
+
+def test_silentcatch_ignore_comment_suppresses_syntax_error(tmp_path):
+    (tmp_path / "bad.py").write_text(
+        "# silentcatch: ignore\ndef broken(:\n",
+        encoding="utf-8",
+    )
+
+    assert analyze_folder(tmp_path) == []

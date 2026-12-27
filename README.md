@@ -4,14 +4,20 @@ SilentCatch finds logging mistakes in Python projects before they reach producti
 It uses deterministic AST rules first, then offers optional AI explanations without
 executing scanned code.
 
-![SilentCatch demo](docs/silentcatch-demo.png)
+![Current SilentCatch UI](docs/silentcatch-demo.png)
 
 ## Features
 
 - Scans Python files without importing or running the scanned project.
 - Skips virtual environments, tests, generated files, caches, and build folders.
 - Detects unlogged exceptions, `print()` calls, secret references in logs,
-  duplicate messages, and API/database calls without error logging.
+  duplicate messages, API/database calls without error logging, requests calls
+  without a timeout, and HTTP responses whose status is never checked.
+- Supports `# silentcatch: ignore` comments on the same line or the next line.
+- Shows relative file paths, line numbers, function names, and masked code
+  previews with three lines of context.
+- Stores static titles, explanations, fix steps, and before/after examples in
+  a separate file, so detailed views work without an AI API.
 - Filters findings by `ERROR` and `WARNING`.
 - Supports local folders and ZIP uploads.
 - Includes a one-click demo.
@@ -53,6 +59,8 @@ silentcatch ./demo
 ```
 
 The CLI scans `.py` files only and writes a text report by default.
+JSON reports include the function name, masked code preview, static explanation,
+fix steps, and labelled before/after example.
 
 ## Streamlit UI
 
@@ -60,9 +68,9 @@ The CLI scans `.py` files only and writes a text report by default.
 streamlit run app.py
 ```
 
-Open `http://localhost:8501`. Choose a local folder or upload a ZIP, then scan
-the project. Use **Try demo** to run the included example without configuring
-a project.
+Open `http://localhost:8501`. Choose Demo, ZIP, or Folder in the sidebar, then
+select **Scan**. The main page has summary cards, an Overview tab, and an Issues
+tab with detailed issue views.
 
 ## Tests and style
 
@@ -71,6 +79,40 @@ python -m pytest -q
 python -m ruff check .
 python -m ruff format --check .
 ```
+
+## Proof examples
+
+The labelled examples in `examples/` and the proof script show real behavior:
+
+```powershell
+python scripts/proof.py
+```
+
+Current output:
+
+```text
+SilentCatch proof
+
+caught.py
+  Caught: api-db-no-error-log, duplicate-log-message, except-no-log, http-status-unchecked, print-instead-of-log, requests-no-timeout, secret-in-log, secret-in-print
+  Missed: none
+  Wrongly flagged: none
+
+missed.py
+  Caught: none
+  Missed: secret-in-log
+  Wrongly flagged: none
+
+wrongly_flagged.py
+  Caught: none
+  Missed: none
+  Wrongly flagged: except-no-log
+```
+
+The `missed.py` example shows a custom logging wrapper that the deterministic
+rules do not understand. The `wrongly_flagged.py` example shows the same
+limitation in the opposite direction: the wrapper is real logging, but the
+analyzer reports a silent exception because it cannot follow the custom helper.
 
 ## Why AST?
 
@@ -83,6 +125,11 @@ repeatable.
 
 - Rules are deterministic and intentionally conservative; dynamic logging,
   metaprogramming, aliases, and custom wrappers may not be recognized.
+- Custom logging wrappers can be missed or wrongly flagged because the analyzer
+  does not perform cross-function call analysis.
+- HTTP response tracking is direct and function-local; helper functions that
+  check status may not be recognized.
+- Requests timeout detection requires an explicit `timeout` keyword.
 - The analyzer does not judge whether a log message contains enough context.
 - API/database detection covers common libraries and object names, not every
   framework.
@@ -93,8 +140,7 @@ repeatable.
 ## What I'd build next
 
 - Add configurable rules and project-level settings.
-- Improve taint and alias tracking across assignments and functions.
-- Add source links and exact code snippets to findings.
+- Improve cross-function taint and alias tracking.
 - Add SARIF/GitHub Code Scanning output.
 - Add an opt-in background scan for larger projects.
 

@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 def fetch_user(user_id):
     try:
-        requests.get(f"https://example.com/users/{user_id}")
+        requests.get(f"https://example.com/users/{user_id}", timeout=5)
     except requests.RequestException:
         pass
 

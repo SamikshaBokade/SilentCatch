@@ -1,9 +1,12 @@
 import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import pytest
 
 from silentcatch import zip_utils
+from silentcatch.report import analyze_folder
 
 
 class UploadedFile:
@@ -53,3 +56,16 @@ def test_extract_zip_writes_project_files(tmp_path):
     zip_utils.extract_zip(UploadedFile(archive), tmp_path)
 
     assert (tmp_path / "project" / "app.py").read_bytes() == b"print('x')"
+
+
+def test_zip_scan_keeps_code_preview_after_temporary_folder_is_deleted():
+    archive = make_zip({"app.py": b"print('x')\n"})
+
+    with TemporaryDirectory() as temporary_folder:
+        extraction_folder = Path(temporary_folder)
+        zip_utils.extract_zip(UploadedFile(archive), extraction_folder)
+        findings = analyze_folder(extraction_folder, relative_paths=True)
+
+    assert not extraction_folder.exists()
+    assert findings[0].code_preview
+    assert findings[0].code_preview[0].text == "print('x')"
