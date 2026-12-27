@@ -16,9 +16,22 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
+      - name: Install Playwright browser
+        run: python -m playwright install --with-deps chromium
       - name: Lint
         run: python -m ruff check .
       - name: Check formatting
         run: python -m ruff format --check .
       - name: Test
         run: python -m pytest -q
+      - name: Coverage
+        run: python -m pytest --cov=silentcatch --cov-report=term-missing
+      - name: Fail on serious findings
+        run: python -m silentcatch.cli src --fail-on-serious
+      - name: Export SARIF
+        run: python -m silentcatch.cli src --format sarif --output silentcatch.sarif
+      - name: Upload SARIF
+        uses: actions/upload-artifact@v4
+        with:
+          name: silentcatch-sarif
+          path: silentcatch.sarif

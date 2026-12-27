@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="SilentCatch reads Python code for logging mistakes without running it."
+    />
+    <title>SilentCatch - catch the silent bugs</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top-bar">
+      <a class="brand" href="#top" aria-label="SilentCatch home">
+        <span class="brand-mark" aria-hidden="true">&gt;_</span>
+        <span>SilentCatch</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a data-config-url="githubUrl" href="#">GitHub</a>
+        <a data-config-url="manualUrl" href="#">Help</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">Python logging inspector</p>
+          <h1 id="hero-title">catch the silent bugs<span aria-hidden="true">_</span></h1>
+          <p class="hero-line">
+            SilentCatch reads Python code for logging mistakes without running it.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" data-config-url="appUrl" href="#">
+              Open app
+            </a>
+            <a class="button secondary" href="#how-it-works">How it works</a>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-label="Animated code preview">
+          <canvas id="three-canvas" aria-hidden="true"></canvas>
+          <div class="code-window" id="code-window">
+            <div class="code-window-bar">
+              <span class="dot red"></span>
+              <span class="dot amber"></span>
+              <span class="dot lime"></span>
+              <span class="code-file">sample_project.py</span>
+            </div>
+            <div class="code-lines">
+              <button
+                class="code-line"
+                type="button"
+                data-explanation="A request is made with a timeout."
+              >
+                <span>10</span><code>requests.get(url, timeout=5)</code>
+              </button>
+              <button
+                class="code-line"
+                type="button"
+                data-explanation="This handler catches a request error."
+              >
+                <span>11</span><code>except requests.RequestException:</code>
+              </button>
+              <button
+                class="code-line problem"
+                type="button"
+                data-explanation="pass hides the failure because it does not log it."
+              >
+                <span>12</span><code>pass</code>
+              </button>
+            </div>
+            <p class="code-explanation" id="code-explanation" aria-live="polite">
+              Hover, tap, or focus a code line to see a short explanation.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="feature-section" aria-labelledby="feature-title">
+        <div class="section-heading">
+          <p class="eyebrow">What it checks</p>
+          <h2 id="feature-title">A simple three-step inspector</h2>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card" id="detect" tabindex="0">
+            <span class="card-number">01</span>
+            <h3>Detect</h3>
+            <p>
+              Finds silent exceptions, secrets in logs, print use, duplicate
+              messages, request timeout issues, and unchecked HTTP status.
+            </p>
+          </article>
+          <article class="feature-card" id="explain" tabindex="0">
+            <span class="card-number">02</span>
+            <h3>Explain</h3>
+            <p>
+              Shows a readable title, file, line, function, confidence, why it
+              matters, and a before-and-after example.
+            </p>
+          </article>
+          <article class="feature-card" id="fix" tabindex="0">
+            <span class="card-number">03</span>
+            <h3>Fix</h3>
+            <p>
+              Gives short fix steps and a JSON report. Optional AI explanations
+              send finding metadata only.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="how-section" id="how-it-works" aria-labelledby="how-title">
+        <div class="section-heading">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">Read first. Run never.</h2>
+        </div>
+        <ol class="steps">
+          <li>
+            <span>1</span>
+            <div>
+              <h3>Choose a source</h3>
+              <p>Use the Demo, upload a ZIP, or enter a local folder path.</p>
+            </div>
+          </li>
+          <li>
+            <span>2</span>
+            <div>
+              <h3>Read the Python structure</h3>
+              <p>
+                SilentCatch parses Python code with AST. It does not import or
+                execute the scanned project.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span>3</span>
+            <div>
+              <h3>Review the findings</h3>
+              <p>
+                Filter, search, hide false positives, read details, or download
+                a JSON report.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="example-section" id="before-after" aria-labelledby="example-title">
+        <div class="section-heading">
+          <p class="eyebrow">Before / after</p>
+          <h2 id="example-title">Turn a silent failure into a useful record</h2>
+        </div>
+        <div class="example-grid">
+          <article class="code-panel before">
+            <h3>Before</h3>
+            <pre><code><span class="code-token">try:</span>
+    requests.get(url)
+<span class="code-token">except</span> requests.RequestException:
+    <span class="code-token bad">pass</span></code></pre>
+            <p>The failure is caught but not recorded.</p>
+          </article>
+          <article class="code-panel after">
+            <h3>After</h3>
+            <pre><code><span class="code-token">try:</span>
+    requests.get(url)
+<span class="code-token">except</span> requests.RequestException:
+    logger.exception(<span class="code-string">"Request failed"</span>)</code></pre>
+            <p>The exception and traceback are recorded.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="cta-section" aria-labelledby="cta-title">
+        <p class="eyebrow">Ready when you are</p>
+        <h2 id="cta-title">Open the app and try the demo.</h2>
+        <a class="button primary" data-config-url="appUrl" href="#">Open app</a>
+      </section>
+    </main>
+
+    <footer>
+      <p>SilentCatch reads Python code without running it.</p>
+      <div>
+        <a data-config-url="githubUrl" href="#">GitHub</a>
+        <a data-config-url="manualUrl" href="#">Help</a>
+      </div>
+    </footer>
+
+    <script src="config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

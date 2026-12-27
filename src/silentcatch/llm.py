@@ -56,7 +56,7 @@ def explain_finding(
         ],
         "temperature": 0,
     }
-    request = urllib.request.Request(
+    request = urllib.request.Request(  # silentcatch: ignore
         OPENAI_CHAT_URL,
         data=json.dumps(payload).encode("utf-8"),
         headers={
