@@ -34,7 +34,10 @@ def test_zip_upload_in_browser(page: Page, streamlit_server, tmp_path) -> None:
 
     findings_metric = page.get_by_test_id("stMetric").filter(has_text="Findings")
     expect(findings_metric.get_by_text("1", exact=True)).to_be_visible()
-    expect(page.get_by_text("print-instead-of-log")).to_be_visible()
+    page.get_by_role("tab", name="Issues", exact=True).click()
+    expect(
+        page.get_by_text("app.py:1 - print-instead-of-log", exact=True)
+    ).to_be_visible()
 
 
 def test_filters_in_browser(page: Page, streamlit_server) -> None:

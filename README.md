@@ -12,6 +12,8 @@ executing scanned code.
 
 [Read the nontechnical SilentCatch user manual](docs/USER_MANUAL.md)
 
+[Open the terminal-style landing page](website/index.html)
+
 The live app uses the `copilot/silentcatch-improvements` branch. It is a public
 demo: folder scanning is not available in the hosted environment, but Demo and
 ZIP uploads work.
@@ -119,11 +121,26 @@ Open `http://localhost:8501`. Choose Demo, ZIP, or Folder in the sidebar, then
 select **Scan**. The main page has summary cards, an Overview tab, and an Issues
 tab with detailed issue views.
 
+## Landing page
+
+The static terminal-style landing page is in `website/`. It links to the local
+Streamlit app, the GitHub repository, and the user manual.
+
+Run it from the repository root:
+
+```powershell
+python -m http.server 8000 --directory .
+```
+
+Open `http://localhost:8000/website/`. The app link is stored once in
+`website/config.js` and is currently `http://localhost:8501`.
+
 ## Tests and style
 
 ```powershell
 python -m pytest -q
 python -m pytest -q tests/test_playwright.py
+python -m pytest -q tests/test_website.py tests/test_app_style.py
 python -m pytest --cov=silentcatch --cov-report=term-missing
 python -m ruff check .
 python -m ruff format --check .
@@ -134,7 +151,7 @@ The manual QA plan and 20-case checklist are in `docs/test-plan.md` and
 
 Latest measured QA results:
 
-- 85 automated tests passed.
+- 94 automated tests passed.
 - 93% package coverage from `pytest-cov`.
 - 3 Playwright browser tests passed.
 - 45 labelled accuracy cases measured 100% precision, recall, and accuracy.

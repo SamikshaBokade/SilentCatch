@@ -25,17 +25,25 @@ st.set_page_config(page_title="SilentCatch", page_icon="SC", layout="wide")
 THEME_CSS = """
 <style>
 :root {
-  --lime: #b7ff4a;
-  --panel: #171717;
-  --border: #333333;
-  --text: #f5f5f5;
+  --bg: #0D1117;
+  --panel: #161B22;
+  --lime: #B6FF3C;
+  --violet: #A78BFA;
+  --red: #FF5C7A;
+  --amber: #FFC857;
+  --border: #30363D;
+  --text: #F5F7FA;
+  --muted: #A9B1BD;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 [data-testid="stAppViewContainer"] {
-  background: #0b0b0b;
+  background: var(--bg);
   color: var(--text);
+  font-family: var(--font-sans);
 }
 [data-testid="stSidebar"] {
-  background: #111111;
+  background: #11161D;
   border-right: 1px solid var(--border);
 }
 [data-testid="stMetric"] {
@@ -43,18 +51,56 @@ THEME_CSS = """
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.75rem;
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+[data-testid="stMetric"]:hover {
+  transform: translateY(-3px);
+  border-color: var(--lime);
+}
+[data-testid="stExpander"] {
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+[data-testid="stExpander"]:hover {
+  transform: translateY(-2px);
+  border-color: var(--violet);
 }
 [data-testid="stMetricLabel"], [data-testid="stMetricValue"] {
   color: var(--text);
 }
+[data-testid="stButton"] button {
+  transition: transform 160ms ease, filter 160ms ease;
+}
+[data-testid="stButton"] button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+[data-testid="stButton"] button:active {
+  transform: translateY(1px);
+}
 [data-testid="stButton"] button[kind="primary"] {
   background: var(--lime);
   border-color: var(--lime);
-  color: #0b0b0b;
+  color: var(--bg);
 }
 [data-baseweb="tab"][aria-selected="true"] {
   border-bottom-color: var(--lime);
   color: var(--lime);
+}
+h1, h2, h3, [data-testid="stMetricLabel"], [data-testid="stMetricValue"] {
+  font-family: var(--font-mono);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stMetric"],
+  [data-testid="stExpander"],
+  [data-testid="stButton"] button {
+    transition: none;
+  }
+  [data-testid="stMetric"]:hover,
+  [data-testid="stExpander"]:hover,
+  [data-testid="stButton"] button:hover,
+  [data-testid="stButton"] button:active {
+    transform: none;
+  }
 }
 </style>
 """
