@@ -10,6 +10,8 @@ executing scanned code.
 
 [Open the live SilentCatch application](https://silentcatch.streamlit.app/)
 
+[Read the nontechnical SilentCatch user manual](docs/USER_MANUAL.md)
+
 The live app uses the `copilot/silentcatch-improvements` branch. It is a public
 demo: folder scanning is not available in the hosted environment, but Demo and
 ZIP uploads work.

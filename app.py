@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from silentcatch.config import RULE_IDS
 from silentcatch.explanations import get_rule_explanation
+from silentcatch.help_content import load_user_manual, search_faq
 from silentcatch.llm import explain_finding
 from silentcatch.rendering import code_preview_html
 from silentcatch.report import analyze_folder, finding_to_dict
@@ -133,7 +134,33 @@ def _render_issue(finding, use_llm: bool) -> None:
                 st.write(ai_explanation)
 
 
-st.title("SilentCatch")
+@st.dialog("Help", width="large")
+def _show_help_dialog() -> None:
+    user_manual_tab, faq_tab = st.tabs(["User Manual", "FAQ"])
+
+    with user_manual_tab:
+        st.markdown(load_user_manual())
+
+    with faq_tab:
+        query = st.text_input(
+            "Search FAQ",
+            placeholder="Search questions or answers",
+        )
+        for question, answer in search_faq(query):
+            with st.expander(question):
+                st.write(answer)
+
+    if st.button("Close Help", key="close-help"):
+        st.rerun()
+
+
+title_column, help_column = st.columns([8, 1], vertical_alignment="center")
+with title_column:
+    st.title("SilentCatch")
+with help_column:
+    if st.button("❓ Help", key="help-button"):
+        _show_help_dialog()
+
 st.caption("Rules-first Python logging analysis. Scanned code is never executed.")
 
 source = st.sidebar.radio("Source", options=("Demo", "ZIP", "Folder"), index=0)
